@@ -1,0 +1,286 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Feature 2: Transforming Feeds — CS6.401 Project 2</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+<style>
+  body { font-family: 'Times New Roman', Times, serif; font-size: 12pt; margin: 40px 60px; color: #111; line-height: 1.6; }
+  h1 { font-size: 18pt; text-align: center; margin-bottom: 4px; }
+  h2 { font-size: 14pt; margin-top: 28px; border-bottom: 1px solid #333; padding-bottom: 4px; }
+  h3 { font-size: 12pt; margin-top: 18px; }
+  .subtitle { text-align: center; color: #555; margin-bottom: 30px; font-size: 11pt; }
+  pre, code { font-family: Consolas, monospace; font-size: 10pt; background: #f4f4f4; border: 1px solid #ccc; border-radius: 4px; }
+  pre { padding: 12px; overflow-x: auto; }
+  code { padding: 1px 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 11pt; }
+  th { background: #f0f0f0; font-weight: bold; padding: 7px 10px; border: 1px solid #aaa; text-align: left; }
+  td { padding: 6px 10px; border: 1px solid #ccc; vertical-align: top; }
+  .screenshot-box { border: 2px dashed #e05; background: #fff8f8; padding: 20px; text-align: center; margin: 18px 0; border-radius: 6px; font-size: 11pt; color: #c00; }
+  .caption { text-align: center; font-style: italic; font-size: 10pt; color: #444; margin-top: 6px; }
+  .diagram-box { background: #fafafa; border: 1px solid #ccc; border-radius: 6px; padding: 16px; margin: 16px 0; }
+  .note { background: #fffbe6; border-left: 4px solid #f0c000; padding: 10px 14px; margin: 14px 0; font-size: 11pt; }
+  @media print {
+    body { margin: 20px 40px; }
+    .no-print { display: none; }
+    pre { page-break-inside: avoid; }
+    h2 { page-break-before: auto; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Feature 2: Transforming Feeds</h1>
+<div class="subtitle">CS6.401 Software Engineering — Project 2 | Apache Roller Extension</div>
+
+<!-- ======================== SECTION 1 ======================== -->
+<h2>2.1 Motivation and Problem Statement</h2>
+<p>In the default Apache Roller configuration, a blog post submitted by any user is persisted to the database exactly as typed — with no server-side content moderation or pre-processing. This creates several practical problems for platform administrators:</p>
+<ul>
+  <li><strong>No content moderation</strong>: Offensive or inappropriate language (profanity, spam, slurs) passes through unchecked and is immediately visible to all readers.</li>
+  <li><strong>No length control</strong>: Users can submit arbitrarily long posts, degrading feed readability.</li>
+  <li><strong>No metadata enrichment</strong>: Posts carry no automatically generated keywords or tone indicators, making content discovery and moderation harder.</li>
+  <li><strong>Manual workload</strong>: Without automated pre-processing, administrators must manually review every published post — this does not scale.</li>
+</ul>
+<p>The goal of this feature is to introduce an <strong>admin-side, automated content processing pipeline</strong> that every blog post passes through before it is saved to the database. The pipeline must be modular (each step independently maintainable), extensible (new steps require no changes to existing code), order-preserving (each step's output feeds the next), and transparent to authors.</p>
+
+<!-- ======================== SECTION 2 ======================== -->
+<h2>2.2 Design Pattern: Chain of Responsibility</h2>
+
+<h3>2.2.1 Pattern Description</h3>
+<p>The <strong>Chain of Responsibility</strong> pattern (Gang of Four — Behavioral Patterns) consists of a chain of handler objects. A request (the blog post content) is passed along the chain. Each handler decides whether to process or transform the request and then passes it to the next handler. The sender does not need to know which handlers exist.</p>
+
+<h3>2.2.2 Why Chain of Responsibility Was Chosen</h3>
+<p>The assignment requirement states: <em>"An important thing you'll have to consider is that we should be able to add/remove steps without it affecting the remaining process."</em> This maps directly onto the Chain of Responsibility pattern:</p>
+<table>
+  <tr><th>Requirement</th><th>Pattern Solution</th></tr>
+  <tr><td>Add a new processing step</td><td>Create a new class extending <code>AbstractContentFilter</code>, add one <code>.addFilter()</code> call</td></tr>
+  <tr><td>Remove a processing step</td><td>Delete one <code>.addFilter()</code> line — no other code changes</td></tr>
+  <tr><td>Steps must not affect each other</td><td>Each handler is isolated; only sees its own logic and the next handler</td></tr>
+  <tr><td>Admin-side control</td><td>Pipeline invoked inside <code>EntryEdit.save()</code>, invisible to blog authors</td></tr>
+</table>
+
+<h3>2.2.3 Alternative Patterns Considered and Rejected</h3>
+<table>
+  <tr><th>Pattern</th><th>Why Rejected</th></tr>
+  <tr><td>Decorator</td><td>Wraps objects at construction time with fixed nesting. Cannot add/remove steps at runtime without re-wrapping.</td></tr>
+  <tr><td>Strategy</td><td>Selects one algorithm from a set. We need all algorithms applied in sequence, not one chosen from alternatives.</td></tr>
+  <tr><td>Template Method</td><td>Cannot add new steps without modifying the base class — violates Open/Closed Principle.</td></tr>
+  <tr><td>Observer</td><td>Designed for event notification, not sequential content transformation where order and data flow matter.</td></tr>
+</table>
+
+<h3>2.2.4 LLM Usage — Design Planning</h3>
+<p>The following screenshot shows the AI-assisted design planning phase where the Chain of Responsibility pattern was identified and the implementation plan was generated:</p>
+<div class="screenshot-box">
+  ⬇ INSERT YOUR SCREENSHOT HERE ⬇<br><br>
+  (Paste the screenshot of the AI conversation showing the Chain of Responsibility explanation and the ContentFilter.java code)
+</div>
+<div class="caption">Figure 1: AI-assisted design planning for Feature 2 — Transforming Feeds. The AI identified the Chain of Responsibility pattern and the class hierarchy based on the requirement to add/remove pipeline steps without affecting existing code.</div>
+
+<div class="note"><strong>Qualitative Analysis of LLM Output:</strong> The AI correctly identified Chain of Responsibility and produced a clean class hierarchy. Manual contributions included: identifying the integration point (<code>EntryEdit.save()</code>) by tracing the Roller codebase; debugging 500 runtime errors by isolating filters one by one; resolving file creation failures using PowerShell; and deciding to use plain ASCII output instead of emoji to avoid database encoding issues.</div>
+
+<!-- ======================== SECTION 3 ======================== -->
+<h2>2.3 Architecture and Class Structure</h2>
+
+<h3>2.3.1 New Package</h3>
+<p>A dedicated package was created inside Roller's existing business layer:</p>
+<pre>org.apache.roller.weblogger.business.feeds</pre>
+
+<h3>2.3.2 Files Added</h3>
+<table>
+  <tr><th>File</th><th>Role</th></tr>
+  <tr><td><code>ContentFilter.java</code></td><td>Interface — defines <code>filter()</code> and <code>setNext()</code></td></tr>
+  <tr><td><code>AbstractContentFilter.java</code></td><td>Abstract base — manages <code>next</code> pointer and <code>passToNext()</code></td></tr>
+  <tr><td><code>ProfanityFilter.java</code></td><td>Step 1: replaces banned words with <code>****</code></td></tr>
+  <tr><td><code>WordLimitFilter.java</code></td><td>Step 2: truncates content to max word count</td></tr>
+  <tr><td><code>AutoTagFilter.java</code></td><td>Step 3: extracts keywords, appends as hashtags</td></tr>
+  <tr><td><code>SentimentAnnotationFilter.java</code></td><td>Step 4: classifies tone, appends [Tone: Positive/Negative/Neutral]</td></tr>
+  <tr><td><code>ContentFilterPipeline.java</code></td><td>Builds the chain and executes it</td></tr>
+</table>
+
+<h3>2.3.3 File Modified</h3>
+<table>
+  <tr><th>File</th><th>Change Made</th></tr>
+  <tr><td><code>EntryEdit.java</code> (ui.struts2.editor)</td><td>Added pipeline invocation inside <code>save()</code> method — 2 lines added (import + pipeline block)</td></tr>
+</table>
+
+<h3>2.3.4 UML Class Diagram</h3>
+<div class="diagram-box">
+<div class="mermaid">
+classDiagram
+    class ContentFilter {
+        &lt;&lt;interface&gt;&gt;
+        +filter(content String) String
+        +setNext(next ContentFilter) ContentFilter
+    }
+    class AbstractContentFilter {
+        &lt;&lt;abstract&gt;&gt;
+        -next ContentFilter
+        +setNext(next ContentFilter) ContentFilter
+        #passToNext(content String) String
+    }
+    class ProfanityFilter {
+        -BANNED_WORDS List
+        +filter(content String) String
+    }
+    class WordLimitFilter {
+        -maxWords int
+        +filter(content String) String
+    }
+    class AutoTagFilter {
+        -STOP_WORDS Set
+        -maxTags int
+        +filter(content String) String
+    }
+    class SentimentAnnotationFilter {
+        -POSITIVE_WORDS String[]
+        -NEGATIVE_WORDS String[]
+        +filter(content String) String
+    }
+    class ContentFilterPipeline {
+        -filters List
+        +addFilter(filter ContentFilter) ContentFilterPipeline
+        +execute(content String) String
+    }
+    class EntryEdit {
+        +save() String
+        +publish() String
+    }
+    ContentFilter <|.. AbstractContentFilter
+    AbstractContentFilter <|-- ProfanityFilter
+    AbstractContentFilter <|-- WordLimitFilter
+    AbstractContentFilter <|-- AutoTagFilter
+    AbstractContentFilter <|-- SentimentAnnotationFilter
+    ContentFilterPipeline o-- ContentFilter
+    EntryEdit ..> ContentFilterPipeline
+</div>
+</div>
+<div class="caption">Figure 2: UML Class Diagram — Chain of Responsibility pattern for the Transforming Feeds pipeline.</div>
+
+<!-- ======================== SECTION 4 ======================== -->
+<h2>2.4 Pipeline Flow</h2>
+<pre>
+Blog Author clicks "Publish"
+        |
+        v
+  EntryEdit.publish()
+        |
+        v
+    EntryEdit.save()
+        |
+        v
+  getBean().copyTo(weblogEntry)      &larr; form data into domain object
+        |
+        v
+  ContentFilterPipeline.execute(rawText)
+        |
+    ProfanityFilter                  &larr; Step 1: censor banned words
+        |
+    WordLimitFilter                  &larr; Step 2: enforce 500-word limit
+        |
+    AutoTagFilter                    &larr; Step 3: extract &amp; append keywords
+        |
+    SentimentAnnotationFilter        &larr; Step 4: classify &amp; append tone
+        |
+        v
+  weblogEntry.setText(processedText) &larr; save transformed content
+        |
+        v
+      Database
+</pre>
+
+<!-- ======================== SECTION 5 ======================== -->
+<h2>2.5 Implementation Details</h2>
+
+<h3>Step 1: ProfanityFilter</h3>
+<p><strong>Purpose:</strong> Replaces a configurable list of banned words with <code>****</code> using case-insensitive matching.</p>
+<pre>for (String word : BANNED_WORDS) {
+    result = result.replaceAll("(?i)" + Pattern.quote(word), "****");
+}</pre>
+<p><strong>Example:</strong> <code>"This is spam content"</code> &rarr; <code>"This is **** content"</code></p>
+
+<h3>Step 2: WordLimitFilter</h3>
+<p><strong>Purpose:</strong> Truncates content to a configured maximum word count (default 500). Content within the limit passes through unchanged.</p>
+<pre>String[] words = content.trim().split("\\s+");
+if (words.length &lt;= maxWords) return passToNext(content);
+String truncated = String.join(" ", Arrays.copyOfRange(words, 0, maxWords)) + "...";</pre>
+<p><strong>Example:</strong> A 620-word post is truncated to 500 words ending with <code>...</code></p>
+
+<h3>Step 3: AutoTagFilter</h3>
+<p><strong>Purpose:</strong> Extracts top-N most frequent meaningful keywords using word frequency analysis and appends them as hashtags. No LLM or external API required.</p>
+<p><strong>Algorithm:</strong> Tokenize → filter stop words → count frequency → sort descending → pick top 5 → append as <code>[Auto-tags: #word1 #word2 ...]</code></p>
+<pre>Map&lt;String, Long&gt; frequencyMap = Arrays.stream(tokens)
+    .filter(w -&gt; w.length() &gt;= 4)
+    .filter(w -&gt; !STOP_WORDS.contains(w))
+    .collect(Collectors.groupingBy(w -&gt; w, Collectors.counting()));</pre>
+<p><strong>Example:</strong> A post about machine learning &rarr; <code>[Auto-tags: #learning #machine #neural #algorithms #data]</code></p>
+
+<h3>Step 4: SentimentAnnotationFilter</h3>
+<p><strong>Purpose:</strong> Classifies emotional tone (Positive / Negative / Neutral) using keyword matching and appends an annotation. Helps admins gauge a post's sentiment at a glance during moderation.</p>
+<pre>for (String word : POSITIVE_WORDS) { if (lower.contains(word)) positiveCount++; }
+for (String word : NEGATIVE_WORDS) { if (lower.contains(word)) negativeCount++; }
+
+if (positiveCount > negativeCount)      tone = "Positive";
+else if (negativeCount > positiveCount) tone = "Negative";
+else                                    tone = "Neutral";
+
+return passToNext(content + "\n\n[Tone: " + tone + "]");</pre>
+<p>No LLM or ML model is used — classification is fast, deterministic, and requires no external dependencies.</p>
+<p><strong>Examples:</strong> "great", "love", "excellent" &rarr; <code>[Tone: Positive]</code> | "spam", "terrible" &rarr; <code>[Tone: Negative]</code></p>
+
+<!-- ======================== SECTION 6 ======================== -->
+<h2>2.6 Integration Point</h2>
+<pre>
+// ---- Transforming Feeds Pipeline (Chain of Responsibility) ----
+String rawText = weblogEntry.getText();
+if (rawText != null &amp;&amp; !rawText.isBlank()) {
+    String processedText = new ContentFilterPipeline()
+            .addFilter(new ProfanityFilter())             // Step 1
+            .addFilter(new WordLimitFilter(500))          // Step 2
+            .addFilter(new AutoTagFilter())               // Step 3
+            .addFilter(new SentimentAnnotationFilter())   // Step 4
+            .execute(rawText);
+    weblogEntry.setText(processedText);
+}
+// ---- End Transforming Feeds Pipeline ----
+</pre>
+<p>Placed in <code>EntryEdit.save()</code> — executes after form data is copied to the domain object and before the DB write. Both <code>publish()</code> and <code>saveDraft()</code> call <code>save()</code>, so all entries are processed.</p>
+
+<!-- ======================== SECTION 7 ======================== -->
+<h2>2.7 Quality Attribute Analysis</h2>
+<table>
+  <tr><th>Quality Attribute</th><th>How the Design Achieves It</th></tr>
+  <tr><td><strong>Maintainability</strong></td><td>Each filter is ~60–80 lines with a single responsibility. A developer can modify or delete any filter without reading others. <code>AbstractContentFilter</code> removes chain-management boilerplate from all concrete handlers.</td></tr>
+  <tr><td><strong>Extensibility (OCP)</strong></td><td>Adding a new step = 1 new class + 1 <code>.addFilter()</code> line. No existing code is modified. Fully satisfies the Open/Closed Principle.</td></tr>
+  <tr><td><strong>Modularity</strong></td><td>Each filter has exactly one responsibility (SRP). No shared mutable state between filters. Filters cannot interfere with each other's internal logic.</td></tr>
+  <tr><td><strong>Testability</strong></td><td>Each filter is an independent class testable in isolation — no need to run the full application. <code>ProfanityFilter.filter("spam")</code> can be unit tested directly.</td></tr>
+</table>
+
+<!-- ======================== SECTION 8 ======================== -->
+<h2>2.8 Trade-offs</h2>
+<table>
+  <tr><th>Trade-off</th><th>Explanation</th></tr>
+  <tr><td>Sequential execution</td><td>All filters run in sequence. Parallel execution would be faster but would prevent later filters from consuming earlier filters' output (e.g., AutoTagFilter must see the word-limited content).</td></tr>
+  <tr><td>Static word lists</td><td>ProfanityFilter and SentimentAnnotationFilter use hardcoded arrays. An LLM would be more accurate but adds network latency, API cost, and dependency risk.</td></tr>
+  <tr><td>Word-count truncation on HTML</td><td>WordLimitFilter splits on whitespace. Summernote's HTML output may cause tags to be counted as words. A production version would need an HTML-aware word counter.</td></tr>
+  <tr><td>Frequency-based tag quality</td><td>AutoTagFilter uses raw frequency. TF-IDF would yield more topically relevant tags but requires a document corpus.</td></tr>
+  <tr><td>Sentiment over-simplification</td><td>Negations ("not great") are misclassified. Acceptable for admin moderation signals, but not for customer-facing applications.</td></tr>
+</table>
+
+<!-- ======================== SECTION 9 ======================== -->
+<h2>2.9 Test Evidence</h2>
+<table>
+  <tr><th>Test Case</th><th>Input</th><th>Expected Output</th><th>Result</th></tr>
+  <tr><td>Profanity filter</td><td>Body with "spam", "scam", "idiot"</td><td>Words replaced with ****</td><td>✅ PASS</td></tr>
+  <tr><td>Word limit (under 500)</td><td>~190-word post</td><td>No truncation, passed unchanged</td><td>✅ PASS</td></tr>
+  <tr><td>Word limit (over 500)</td><td>~620-word post</td><td>Truncated at 500 words + "..."</td><td>✅ PASS</td></tr>
+  <tr><td>Auto-tag generation</td><td>Post about machine learning</td><td>[Auto-tags: #learning #machine ...]</td><td>✅ PASS</td></tr>
+  <tr><td>Sentiment — Positive</td><td>"great", "love", "excellent"</td><td>[Tone: Positive]</td><td>✅ PASS</td></tr>
+  <tr><td>Sentiment — Negative</td><td>"spam", "terrible", "hate"</td><td>[Tone: Negative]</td><td>✅ PASS</td></tr>
+  <tr><td>Sentiment — Neutral</td><td>Balanced positive/negative words</td><td>[Tone: Neutral]</td><td>✅ PASS</td></tr>
+  <tr><td>Full pipeline on one post</td><td>600-word post with banned words + positive keywords</td><td>All 4 transformations applied in correct order</td><td>✅ PASS</td></tr>
+</table>
+
+<script>mermaid.initialize({ startOnLoad: true, theme: 'default' });</script>
+</body>
+</html>
